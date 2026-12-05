@@ -1,4 +1,5 @@
 import dotenv from "dotenv";
+import bcrypt from "bcryptjs";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../src/generated/prisma/client";
 
@@ -11,15 +12,22 @@ function requiredEnv(value: string | undefined, name: string) {
 }
 
 const email = requiredEnv(process.env.ADMIN_EMAIL?.trim().toLowerCase(), "ADMIN_EMAIL");
+const password = requiredEnv(process.env.ADMIN_PASSWORD, "ADMIN_PASSWORD");
 const connectionString = requiredEnv(process.env.DIRECT_URL || process.env.DATABASE_URL, "DIRECT_URL (or DATABASE_URL)");
+if (password.length < 12) throw new Error("ADMIN_PASSWORD must be at least 12 characters.");
 
 const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
 
 async function main() {
-  const existingRoot = await prisma.user.findFirst({ where: { platformRole: "SUPERADMIN" }, select: { id: true, email: true } });
+  const existingRoot = await prisma.user.findFirst({ where: { platformRole: "SUPERADMIN" }, select: { id: true, email: true, passwordHash: true } });
   if (existingRoot) {
     if (existingRoot.email?.toLowerCase() === email) {
-      console.log("The configured SUPERADMIN already exists; no password was changed.");
+      if (!existingRoot.passwordHash) {
+        await prisma.user.update({ where: { id: existingRoot.id }, data: { passwordHash: await bcrypt.hash(password, 12) } });
+        console.log(`Set a password for the existing SUPERADMIN ${email}.`);
+        return;
+      }
+      console.log("The configured SUPERADMIN already has a password; no password was changed.");
       return;
     }
     throw new Error("A SUPERADMIN already exists. Use the admin team invite flow instead of seeding another root account.");
@@ -29,11 +37,11 @@ async function main() {
   if (existingUser) throw new Error("ADMIN_EMAIL belongs to an existing customer account. Choose a dedicated staff email.");
 
   const user = await prisma.user.create({
-    data: { email, name: "Platform administrator", platformRole: "SUPERADMIN" },
+    data: { email, name: "Platform administrator", passwordHash: await bcrypt.hash(password, 12), platformRole: "SUPERADMIN" },
     select: { id: true },
   });
   await prisma.adminAuditLog.create({ data: { adminId: user.id, action: "superadmin_seeded", targetType: "admin_user", targetId: user.id } });
-  console.log(`Created initial SUPERADMIN for ${email}. Sign-in codes will be emailed to this address.`);
+  console.log(`Created initial SUPERADMIN for ${email}. Sign in using this email and ADMIN_PASSWORD.`);
 }
 
 main().catch((error: unknown) => {

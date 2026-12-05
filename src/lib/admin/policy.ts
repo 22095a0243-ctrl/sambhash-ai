@@ -26,10 +26,6 @@ export function isInviteUsable(usedAt: Date | null, expiresAt: Date, now: Date) 
   return usedAt === null && expiresAt > now;
 }
 
-export function isAdminOtpUsable(usedAt: Date | null, expiresAt: Date, attempts: number, now: Date) {
-  return usedAt === null && expiresAt > now && attempts < 5;
-}
-
 export function canRemoveSuperadmin(role: string, targetId: string, actorId: string, superadminCount: number) {
   if (targetId === actorId) return false;
   if (role === "SUPERADMIN" && superadminCount <= 1) return false;

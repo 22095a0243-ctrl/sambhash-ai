@@ -32,7 +32,7 @@ export async function getAdminContext() {
           email: true,
           name: true,
           platformRole: true,
-          adminControl: { select: { isDisabled: true } },
+          adminControl: { select: { isDisabled: true, forcePasswordResetAt: true } },
         },
       },
     },
@@ -40,7 +40,7 @@ export async function getAdminContext() {
   if (!session || session.revokedAt || session.expiresAt <= new Date()) return null;
   const user = session.user;
   if (!canEnterAdmin(user.platformRole) || claims.role !== user.platformRole || claims.sub !== user.id || claims.sid !== session.id) return null;
-  if (user.adminControl?.isDisabled) return null;
+  if (user.adminControl?.isDisabled || user.adminControl?.forcePasswordResetAt) return null;
 
   return { userId: user.id, email: user.email ?? "", name: user.name, role: user.platformRole, sessionId: session.id } satisfies AdminContext;
 }

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { canEnterAdmin, canManageTeam, canWritePlatformData, canRemoveSuperadmin, calculateCreditAdjustment, buildCreditAuditMetadata, isInviteUsable, isAdminOtpUsable } from "../src/lib/admin/policy";
+import { canEnterAdmin, canManageTeam, canWritePlatformData, canRemoveSuperadmin, calculateCreditAdjustment, buildCreditAuditMetadata, isInviteUsable } from "../src/lib/admin/policy";
 import { ADMIN_LOGIN_MAX_ATTEMPTS, ADMIN_LOGIN_WINDOW_MS, nextFailureState, loginBucketLocked } from "../src/lib/admin/login-limit";
 
 test("admin route role checks deny customers and preserve support read-only access", () => {
@@ -29,14 +29,6 @@ test("invite links expire and can only be used once", () => {
   assert.equal(isInviteUsable(null, expiry, now), true);
   assert.equal(isInviteUsable(new Date(now.getTime() - 1), expiry, now), false);
   assert.equal(isInviteUsable(null, now, now), false);
-});
-
-test("email OTPs expire, are single-use, and stop after five failed attempts", () => {
-  const now = new Date("2026-12-05T10:00:00.000Z");
-  assert.equal(isAdminOtpUsable(null, new Date(now.getTime() + 1), 0, now), true);
-  assert.equal(isAdminOtpUsable(null, now, 0, now), false);
-  assert.equal(isAdminOtpUsable(new Date(now.getTime() - 1), new Date(now.getTime() + 1), 0, now), false);
-  assert.equal(isAdminOtpUsable(null, new Date(now.getTime() + 1), 5, now), false);
 });
 
 test("last SUPERADMIN cannot be removed and staff cannot remove themselves", () => {

@@ -9,12 +9,6 @@ const claimsSchema = z.object({
   exp: z.number().int().positive(),
 });
 
-const challengeSchema = z.object({
-  sub: z.string().min(1),
-  purpose: z.enum(["mfa", "setup"]),
-  exp: z.number().int().positive(),
-});
-
 function secret() {
   const value = process.env.AUTH_SECRET;
   if (!value || value.length < 32) throw new Error("AUTH_SECRET must contain at least 32 characters.");
@@ -45,8 +39,6 @@ function decode<T>(token: string, schema: z.ZodType<T>): T | null {
 }
 
 export type AdminClaims = { sub: string; sid: string; role: AdminRole; exp: number };
-export type AdminChallenge = { sub: string; purpose: "mfa" | "setup"; exp: number };
-
 export function createAdminSessionToken(userId: string, role: AdminRole, expiresAt: Date) {
   const sessionId = randomUUID();
   const token = encode({ sub: userId, sid: sessionId, role, exp: Math.floor(expiresAt.getTime() / 1000) });
@@ -55,16 +47,6 @@ export function createAdminSessionToken(userId: string, role: AdminRole, expires
 
 export function verifyAdminSessionToken(token: string, now = Date.now()): AdminClaims | null {
   const claims = decode(token, claimsSchema);
-  if (!claims || claims.exp * 1000 <= now) return null;
-  return claims;
-}
-
-export function createAdminChallenge(userId: string, purpose: AdminChallenge["purpose"], expiresAt: Date) {
-  return encode({ sub: userId, purpose, exp: Math.floor(expiresAt.getTime() / 1000) });
-}
-
-export function verifyAdminChallenge(token: string, now = Date.now()): AdminChallenge | null {
-  const claims = decode(token, challengeSchema);
   if (!claims || claims.exp * 1000 <= now) return null;
   return claims;
 }

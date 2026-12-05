@@ -5,7 +5,6 @@ import { verifyAdminSessionToken } from "@/lib/admin/tokens";
 
 const publicAdminApiPaths = new Set([
   "/api/admin/auth/login",
-  "/api/admin/auth/otp/verify",
   "/api/admin/auth/invite/accept",
   "/api/admin/auth/password-reset/request",
   "/api/admin/auth/password-reset/complete",

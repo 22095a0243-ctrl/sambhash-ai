@@ -1,19 +1,25 @@
-import { randomInt } from "node:crypto";
+import { compare } from "bcryptjs";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { ADMIN_ACCOUNT_LOCK_THRESHOLD, ADMIN_ACCOUNT_LOCK_MS, loginBucketLocked, nextFailureState } from "@/lib/admin/login-limit";
 import { hashAdminToken } from "@/lib/admin/tokens";
-import { adminAppUrl, isSameOriginMutation, requestMetadata, sendAdminEmail, writeAdminAudit } from "@/lib/admin/server";
+import { loginBucketLocked, nextFailureState, ADMIN_ACCOUNT_LOCK_THRESHOLD, ADMIN_ACCOUNT_LOCK_MS } from "@/lib/admin/login-limit";
+import { createAdminSession, isSameOriginMutation, requestMetadata, writeAdminAudit } from "@/lib/admin/server";
 
-const schema = z.object({ email: z.string().trim().email().max(254) });
-const genericMessage = "If an admin account exists for that email, a sign-in code has been sent.";
+const schema = z.object({ email: z.string().trim().email().max(254), password: z.string().min(1).max(128) });
+const invalidCredentials = "Invalid email or password";
 
-async function bucket(key: string) {
+async function getBucket(key: string) {
   return prisma.adminLoginBucket.findUnique({ where: { keyHash: hashAdminToken(key) } });
 }
 
-async function recordAttempt(key: string, lockAccount: boolean, now: Date) {
+async function isBlocked(ipKey: string, accountKey: string, now: Date) {
+  const [ipBucket, accountBucket] = await Promise.all([getBucket(ipKey), getBucket(accountKey)]);
+  return Boolean(ipBucket && loginBucketLocked(ipBucket.failedCount, ipBucket.windowStartedAt, ipBucket.lockedUntil, now))
+    || Boolean(accountBucket?.lockedUntil && accountBucket.lockedUntil > now);
+}
+
+async function recordFailure(key: string, lockAccount: boolean, now: Date) {
   const keyHash = hashAdminToken(key);
   const previous = await prisma.adminLoginBucket.findUnique({ where: { keyHash } });
   const state = nextFailureState(previous, now);
@@ -27,47 +33,50 @@ async function recordAttempt(key: string, lockAccount: boolean, now: Date) {
   });
 }
 
+async function clearBucket(key: string) {
+  await prisma.adminLoginBucket.deleteMany({ where: { keyHash: hashAdminToken(key) } });
+}
+
 export async function POST(request: Request) {
   if (!isSameOriginMutation(request)) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const raw: unknown = await request.json().catch(() => null);
   const parsed = schema.safeParse(raw);
-  if (!parsed.success) return NextResponse.json({ message: genericMessage });
+  if (!parsed.success) return NextResponse.json({ error: invalidCredentials }, { status: 401 });
 
   const email = parsed.data.email.toLowerCase();
   const { ip } = await requestMetadata(request);
-  const ipKey = `admin-otp-request:${email}:${ip ?? "unknown"}`;
-  const accountKey = `admin-otp-account:${email}`;
+  const ipKey = `admin-login-ip-email:${email}:${ip ?? "unknown"}`;
+  const accountKey = `admin-login-account:${email}`;
   const now = new Date();
+
   try {
-    const [ipBucket, accountBucket] = await Promise.all([bucket(ipKey), bucket(accountKey)]);
-    if (!ipBucket || !loginBucketLocked(ipBucket.failedCount, ipBucket.windowStartedAt, ipBucket.lockedUntil, now)) {
-      if (!accountBucket?.lockedUntil || accountBucket.lockedUntil <= now) {
-        await Promise.all([recordAttempt(ipKey, false, now), recordAttempt(accountKey, true, now)]);
-        const user = await prisma.user.findUnique({ where: { email }, select: { id: true, platformRole: true, adminControl: { select: { isDisabled: true } } } });
-        if (user && ["SUPPORT", "ADMIN", "SUPERADMIN"].includes(user.platformRole) && !user.adminControl?.isDisabled) {
-          const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
-          const expiresAt = new Date(now.getTime() + 10 * 60 * 1000);
-          await prisma.$transaction([
-            prisma.adminEmailOtp.updateMany({ where: { userId: user.id, usedAt: null }, data: { usedAt: now } }),
-            prisma.adminEmailOtp.create({ data: { userId: user.id, codeHash: hashAdminToken(`admin-email-otp:${user.id}:${code}`), expiresAt } }),
-          ]);
-          try {
-            const loginUrl = adminAppUrl("/admin/login");
-            await sendAdminEmail(email, "Your Sambhash AI admin sign-in code", `<p>Your one-time admin sign-in code is:</p><p style="font-size:28px;font-weight:bold;letter-spacing:8px">${code}</p><p>This code expires in 10 minutes and can only be used once.</p><p>If you did not request it, you can ignore this email.</p><p><a href="${loginUrl}">Open admin login</a></p>`);
-            await writeAdminAudit({ adminId: user.id, action: "login_otp_sent", targetType: "admin_user", targetId: user.id, request });
-          } catch (error) {
-            console.error("[admin-otp] Email delivery failed:", error instanceof Error ? error.message : "Unknown Resend error.");
-            await prisma.adminEmailOtp.updateMany({ where: { userId: user.id, usedAt: null }, data: { usedAt: new Date() } });
-            await writeAdminAudit({ adminId: user.id, action: "login_otp_delivery_failed", targetType: "admin_user", targetId: user.id, request });
-          }
-        } else {
-          await writeAdminAudit({ action: "login_otp_requested", targetType: "admin_user", metadata: { emailHash: hashAdminToken(email) }, request });
-        }
-      }
+    if (await isBlocked(ipKey, accountKey, now)) return NextResponse.json({ error: invalidCredentials }, { status: 401 });
+
+    const user = await prisma.user.findUnique({
+      where: { email },
+      include: { adminControl: { select: { isDisabled: true, forcePasswordResetAt: true } } },
+    });
+    const isStaff = user && ["SUPPORT", "ADMIN", "SUPERADMIN"].includes(user.platformRole);
+    const passwordValid = Boolean(user?.passwordHash && await compare(parsed.data.password, user.passwordHash));
+    const accountEnabled = !user?.adminControl?.isDisabled && !user?.adminControl?.forcePasswordResetAt;
+    if (!user || !isStaff || !passwordValid || !accountEnabled) {
+      await Promise.all([recordFailure(ipKey, false, now), recordFailure(accountKey, true, now)]);
+      await writeAdminAudit({
+        adminId: isStaff ? user.id : null,
+        action: "login_failed",
+        targetType: "admin_user",
+        targetId: isStaff ? user.id : null,
+        metadata: { emailHash: hashAdminToken(email) },
+        request,
+      });
+      return NextResponse.json({ error: invalidCredentials }, { status: 401 });
     }
-  } catch (error) {
-    console.error("[admin-otp] OTP request failed before delivery:", error instanceof Error ? error.name : "Unknown error.");
-    // Keep both the response body and status generic to avoid account enumeration.
+
+    await Promise.all([clearBucket(ipKey), clearBucket(accountKey)]);
+    const response = await createAdminSession({ id: user.id, platformRole: user.platformRole as "SUPPORT" | "ADMIN" | "SUPERADMIN" }, request);
+    await writeAdminAudit({ adminId: user.id, action: "login_succeeded", targetType: "admin_user", targetId: user.id, metadata: { method: "email_password", role: user.platformRole }, request });
+    return response;
+  } catch {
+    return NextResponse.json({ error: "Unable to sign in. Please try again." }, { status: 503 });
   }
-  return NextResponse.json({ message: genericMessage });
 }

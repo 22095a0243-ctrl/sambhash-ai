@@ -1,3 +1,4 @@
+import bcrypt from "bcryptjs";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
@@ -8,6 +9,7 @@ import { isInviteUsable } from "@/lib/admin/policy";
 const schema = z.object({
   token: z.string().min(32).max(128),
   name: z.string().trim().min(2).max(80),
+  password: z.string().min(12).max(128),
 });
 
 export async function POST(request: Request) {
@@ -25,6 +27,7 @@ export async function POST(request: Request) {
 
   const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null;
   const userAgent = request.headers.get("user-agent");
+  const passwordHash = await bcrypt.hash(parsed.data.password, 12);
   try {
     await prisma.$transaction(async (tx) => {
       const claimed = await tx.adminInvite.updateMany({
@@ -33,7 +36,7 @@ export async function POST(request: Request) {
       });
       if (claimed.count !== 1) throw new Error("Invitation is no longer valid.");
       const user = await tx.user.create({
-        data: { email: invite.email, name: parsed.data.name, platformRole: invite.role },
+        data: { email: invite.email, name: parsed.data.name, passwordHash, platformRole: invite.role },
         select: { id: true },
       });
       await tx.adminAuditLog.create({
