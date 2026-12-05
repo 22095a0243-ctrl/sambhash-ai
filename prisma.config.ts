@@ -1,18 +1,12 @@
-import dotenv from "dotenv";
-import { defineConfig, env } from "prisma/config";
-
-// Next.js uses .env.local; Prisma CLI does not load it automatically.
-dotenv.config({ path: ".env.local" });
-dotenv.config();
-
-const migrationUrl = new URL(env("DIRECT_URL"));
-migrationUrl.searchParams.set("schema", "sambhash");
+import "dotenv/config";
+import { defineConfig } from "prisma/config";
 
 export default defineConfig({
   schema: "prisma/schema.prisma",
   datasource: {
-    // Migrations use Supabase's session pooler. Prisma Client uses
-    // DATABASE_URL (the runtime pooler) in src/lib/prisma.ts.
-    url: migrationUrl.toString(),
+    url:
+      process.env.DIRECT_URL ??
+      process.env.DATABASE_URL ??
+      "postgresql://postgres.ubluuianngdcoozjhdtf:Subramanyam%25123@aws-0-ap-south-1.pooler.supabase.com:5432/postgres",
   },
 });
