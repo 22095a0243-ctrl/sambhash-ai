@@ -1,6 +1,9 @@
 # Node & Build artifacts
 node_modules/
+src/generated/prisma/
+.test-build/
 .next/
+*.tsbuildinfo
 out/
 build/
 dist/

@@ -39,14 +39,14 @@ export default function FinalCTA() {
             {/* CTAs */}
             <div className="flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4 pt-2 sm:pt-4">
               <Link
-                href="/signup"
+                href="/auth/signup"
                 className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 sm:px-8 py-3.5 sm:py-4 text-sm sm:text-base font-bold text-slate-900 bg-white hover:bg-slate-100 rounded-xl shadow-lg transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-white focus:ring-offset-2 focus:ring-offset-slate-900 transform hover:-translate-y-0.5"
               >
                 <span>Get ₹100 Free Calling Credits</span>
                 <ArrowRight className="w-4 h-4 text-slate-900" />
               </Link>
               <Link
-                href="/login"
+                href="/auth/signin"
                 className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 sm:px-8 py-3.5 sm:py-4 text-sm sm:text-base font-bold text-white bg-slate-800/80 hover:bg-slate-800 border border-slate-700 rounded-xl transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-slate-500"
               >
                 <span>Log In to Console</span>

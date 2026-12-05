@@ -158,7 +158,7 @@ export default function Pricing() {
 
                 <div className="space-y-3 pt-4 border-t border-slate-100">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
-                    What's included:
+                    What&apos;s included:
                   </span>
                   {plan.features.map((feature, fIdx) => (
                     <div key={fIdx} className="flex items-start gap-2.5 text-xs sm:text-sm text-slate-700">
@@ -173,7 +173,7 @@ export default function Pricing() {
 
               <div className="pt-8">
                 <Link
-                  href="/signup"
+                  href="/auth/signup"
                   className={`w-full inline-flex items-center justify-center gap-2 py-3.5 px-4 rounded-xl text-sm font-bold transition-all duration-200 ${
                     plan.isPopular
                       ? "bg-indigo-600 hover:bg-indigo-700 text-white shadow-md shadow-indigo-600/25 hover:shadow-lg hover:shadow-indigo-600/35"

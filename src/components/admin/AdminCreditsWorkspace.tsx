@@ -1,0 +1,33 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useState, type FormEvent } from "react";
+import { CircleDollarSign, Loader2 } from "lucide-react";
+
+export type AdminCreditAccount = { id: string; name: string; balance: string };
+export type AdminCreditEntry = { id: string; workspaceName: string; kind: string; amount: string; balanceAfter: string; description: string; createdAt: string };
+
+function inr(value: string) { return new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 4 }).format(Number(value)); }
+
+export default function AdminCreditsWorkspace({ accounts, entries }: { accounts: AdminCreditAccount[]; entries: AdminCreditEntry[] }) {
+  const router = useRouter();
+  const [workspaceId, setWorkspaceId] = useState(""); const [amount, setAmount] = useState(""); const [direction, setDirection] = useState<"add" | "remove">("add"); const [reason, setReason] = useState(""); const [busy, setBusy] = useState(false); const [error, setError] = useState<string | null>(null); const [notice, setNotice] = useState<string | null>(null);
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setError(null); setNotice(null); setBusy(true);
+    try {
+      const response = await fetch("/api/admin/credits", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ workspaceId, amount: Number(amount), direction, reason }) });
+      const data = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(data.error || "Credit adjustment failed.");
+      setNotice("CreditLedger and AdminAuditLog entries were written atomically."); setAmount(""); setReason(""); router.refresh();
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Credit adjustment failed."); }
+    finally { setBusy(false); }
+  }
+  return <>
+    {error && <p role="alert" className="mt-4 rounded-lg border border-rose-900 bg-rose-950/40 p-3 text-sm text-rose-200">{error}</p>}{notice && <p role="status" className="mt-4 rounded-lg border border-emerald-900 bg-emerald-950/40 p-3 text-sm text-emerald-200">{notice}</p>}
+    <div className="mt-6 grid gap-5 xl:grid-cols-[minmax(300px,0.8fr)_minmax(0,1.2fr)]">
+      <form onSubmit={submit} className="h-fit rounded-2xl border border-slate-800 bg-slate-900 p-5"><div className="flex items-center gap-2"><CircleDollarSign className="h-5 w-5 text-indigo-300" /><h2 className="font-semibold">Manual adjustment</h2></div><p className="mt-2 text-xs leading-5 text-slate-400">Every balance change writes a CreditLedger row and immutable audit entry.</p><label className="mt-4 block text-xs font-semibold text-slate-300">Workspace<select required value={workspaceId} onChange={(event) => setWorkspaceId(event.target.value)} className="mt-1.5 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm font-normal"><option value="">Choose workspace</option>{accounts.map((account) => <option key={account.id} value={account.id}>{account.name} · {inr(account.balance)}</option>)}</select></label><div className="mt-4 grid grid-cols-2 gap-3"><label className="block text-xs font-semibold text-slate-300">Direction<select value={direction} onChange={(event) => setDirection(event.target.value as "add" | "remove")} className="mt-1.5 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm font-normal"><option value="add">Add credits</option><option value="remove">Remove credits</option></select></label><label className="block text-xs font-semibold text-slate-300">Amount<input required type="number" min="0.0001" max="1000000" step="0.0001" value={amount} onChange={(event) => setAmount(event.target.value)} className="mt-1.5 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm font-normal" /></label></div><label className="mt-4 block text-xs font-semibold text-slate-300">Reason (required)<textarea required minLength={5} maxLength={500} value={reason} onChange={(event) => setReason(event.target.value)} rows={3} className="mt-1.5 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm font-normal" /></label><button disabled={busy || !accounts.length} className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg bg-indigo-500 px-4 py-2.5 text-sm font-semibold disabled:opacity-60">{busy && <Loader2 className="h-4 w-4 animate-spin" />}{busy ? "Saving ledger entry..." : "Apply adjustment"}</button></form>
+      <section className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900"><div className="border-b border-slate-800 p-4"><h2 className="font-semibold">Workspace balances</h2><p className="mt-1 text-xs text-slate-500">{accounts.length} workspaces</p></div>{accounts.length ? <div className="max-h-[620px] overflow-auto"><table className="w-full text-left text-sm"><thead className="sticky top-0 bg-slate-900 text-[10px] uppercase tracking-wider text-slate-500"><tr><th className="px-4 py-3">Workspace</th><th className="px-4 py-3 text-right">Balance</th></tr></thead><tbody className="divide-y divide-slate-800">{accounts.map((account) => <tr key={account.id}><td className="px-4 py-3 font-medium">{account.name}</td><td className="px-4 py-3 text-right font-mono">{inr(account.balance)}</td></tr>)}</tbody></table></div> : <p className="p-8 text-center text-sm text-slate-500">No workspaces yet.</p>}</section>
+    </div>
+    <section className="mt-5 overflow-hidden rounded-2xl border border-slate-800 bg-slate-900"><div className="border-b border-slate-800 p-4"><h2 className="font-semibold">Recent credit ledger</h2></div>{entries.length ? <div className="overflow-x-auto"><table className="w-full min-w-[750px] text-left text-sm"><thead className="text-[10px] uppercase tracking-wider text-slate-500"><tr>{["Date", "Workspace", "Type", "Amount", "Balance after", "Reason"].map((x) => <th key={x} className="px-4 py-3">{x}</th>)}</tr></thead><tbody className="divide-y divide-slate-800">{entries.map((entry) => <tr key={entry.id}><td className="px-4 py-3 text-xs text-slate-500">{new Date(entry.createdAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}</td><td className="px-4 py-3">{entry.workspaceName}</td><td className="px-4 py-3">{entry.kind}</td><td className="px-4 py-3 font-mono">{inr(entry.amount)}</td><td className="px-4 py-3 font-mono">{inr(entry.balanceAfter)}</td><td className="max-w-64 truncate px-4 py-3 text-xs text-slate-400">{entry.description}</td></tr>)}</tbody></table></div> : <p className="p-8 text-center text-sm text-slate-500">No credit transactions yet.</p>}</section>
+  </>;
+}

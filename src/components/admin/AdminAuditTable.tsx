@@ -1,0 +1,17 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { Search } from "lucide-react";
+
+type AuditEntry = { id: string; adminId: string | null; action: string; targetType: string; targetId: string | null; metadata: unknown; ip: string | null; userAgent: string | null; createdAt: string; admin: { name: string | null; email: string | null; platformRole: string } | null };
+
+export default function AdminAuditTable() {
+  const [rows, setRows] = useState<AuditEntry[]>([]); const [adminId, setAdminId] = useState(""); const [action, setAction] = useState(""); const [loading, setLoading] = useState(true); const [error, setError] = useState<string | null>(null);
+  async function load() {
+    setLoading(true); setError(null);
+    try { const params = new URLSearchParams(); if (adminId) params.set("adminId", adminId); if (action) params.set("action", action); const response = await fetch(`/api/admin/audit?${params.toString()}`, { cache: "no-store" }); if (!response.ok) throw new Error("Audit log is unavailable."); const data = await response.json() as { entries: AuditEntry[] }; setRows(data.entries); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : "Audit log is unavailable."); } finally { setLoading(false); }
+  }
+  useEffect(() => { const timer = window.setTimeout(() => { void load(); }, 0); return () => window.clearTimeout(timer); }, [adminId, action]);
+  return <><form onSubmit={(event) => { event.preventDefault(); void load(); }} className="mt-5 flex flex-wrap gap-2 rounded-xl border border-slate-800 bg-slate-900 p-3"><label className="flex min-w-[220px] flex-1 items-center gap-2 rounded-lg bg-slate-950 px-3"><Search className="h-4 w-4 text-slate-500" /><input value={adminId} onChange={(event) => setAdminId(event.target.value)} placeholder="Admin user ID" className="w-full bg-transparent py-2 text-xs outline-none" /></label><input value={action} onChange={(event) => setAction(event.target.value)} placeholder="Action contains..." className="rounded-lg bg-slate-950 px-3 py-2 text-xs outline-none" /><button className="rounded-lg bg-indigo-500 px-4 py-2 text-xs font-semibold">Filter</button></form>{error && <p role="alert" className="mt-3 text-sm text-rose-300">{error}</p>}<div className="mt-4 overflow-x-auto rounded-2xl border border-slate-800 bg-slate-900"><table className="w-full min-w-[1000px] text-left text-sm"><thead className="text-[10px] uppercase tracking-wider text-slate-500"><tr>{["When (IST)", "Admin", "Action", "Target", "Metadata", "IP"].map((x) => <th key={x} className="px-4 py-3">{x}</th>)}</tr></thead><tbody className="divide-y divide-slate-800">{rows.map((row) => <tr key={row.id}><td className="px-4 py-3 text-xs text-slate-500">{new Date(row.createdAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}</td><td className="px-4 py-3 text-xs">{row.admin?.email || row.adminId || "System"}</td><td className="px-4 py-3 font-mono text-xs">{row.action}</td><td className="px-4 py-3 text-xs">{row.targetType} · {row.targetId || "—"}</td><td className="max-w-[360px] truncate px-4 py-3 font-mono text-[10px] text-slate-400">{JSON.stringify(row.metadata)}</td><td className="px-4 py-3 font-mono text-xs text-slate-500">{row.ip || "—"}</td></tr>)}</tbody></table>{loading && <p className="p-8 text-center text-sm text-slate-500">Loading audit events…</p>}{!loading && !rows.length && <p className="p-8 text-center text-sm text-slate-500">No audit events match these filters.</p>}</div></>;
+}

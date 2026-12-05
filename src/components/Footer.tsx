@@ -76,12 +76,12 @@ export default function Footer() {
             </h4>
             <ul className="space-y-2 text-sm">
               <li>
-                <Link href="/login" className="text-slate-600 hover:text-slate-900 transition-colors">
+                <Link href="/auth/signin" className="text-slate-600 hover:text-slate-900 transition-colors">
                   Log In
                 </Link>
               </li>
               <li>
-                <Link href="/signup" className="text-slate-600 hover:text-slate-900 transition-colors">
+                <Link href="/auth/signup" className="text-slate-600 hover:text-slate-900 transition-colors">
                   Get Started
                 </Link>
               </li>

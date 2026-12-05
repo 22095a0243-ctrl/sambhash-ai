@@ -1,0 +1,25 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { AlertCircle, ArrowLeft, CreditCard, Wallet } from "lucide-react";
+import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { isSupabaseConfigured } from "@/lib/supabase/config";
+
+export const dynamic = "force-dynamic";
+type LedgerEntry = { id: string; kind: string; amount: number | string; balance_after: number | string; reason: string | null; reference: string | null; created_at: string };
+
+export default async function CreditsPage() {
+  if (!isSupabaseConfigured()) redirect("/login");
+  const supabase = await createServerSupabaseClient();
+  if (!supabase) redirect("/login");
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
+  const { data: membership } = await supabase.from("organization_members").select("organization_id").eq("user_id", user.id).eq("status", "active").limit(1).maybeSingle();
+  if (!membership) redirect("/dashboard");
+  const [{ data: account, error: accountError }, { data: entries, error: ledgerError }] = await Promise.all([
+    supabase.from("credit_accounts").select("balance").eq("organization_id", membership.organization_id).maybeSingle(),
+    supabase.from("credit_transactions").select("id, kind, amount, balance_after, reason, reference, created_at").eq("organization_id", membership.organization_id).order("created_at", { ascending: false }).limit(50),
+  ]);
+  if (accountError || ledgerError) return <main className="min-h-screen bg-[#FAFAFC] p-6"><div className="mx-auto mt-20 flex max-w-xl gap-3 rounded-xl border border-amber-200 bg-white p-5 text-sm text-amber-900"><AlertCircle className="h-5 w-5 shrink-0" />Credit balances are available to organization owners and billing managers after the platform migration is applied.</div></main>;
+  const money = (value: number | string) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", minimumFractionDigits: 2, maximumFractionDigits: 4 }).format(Number(value));
+  return <main className="min-h-screen bg-[#FAFAFC] text-slate-900"><header className="border-b border-slate-200 bg-white"><div className="mx-auto max-w-7xl px-4 py-4 sm:px-6 lg:px-8"><Link href="/dashboard" className="inline-flex items-center gap-2 text-sm font-semibold text-slate-700"><ArrowLeft className="h-4 w-4" /> Workspace</Link></div></header><section className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8"><p className="text-sm font-semibold text-indigo-600">Billing</p><h1 className="mt-1 text-3xl font-bold tracking-tight">Credits & usage</h1><p className="mt-2 text-sm text-slate-500">Your balance and immutable organization ledger.</p><div className="mt-6 grid gap-4 lg:grid-cols-[1fr_1fr]"><article className="rounded-2xl border border-slate-200 bg-white p-6"><div className="flex items-center gap-2 text-sm font-medium text-slate-500"><Wallet className="h-4 w-4 text-indigo-600" />Available credits</div><p className="mt-3 text-3xl font-bold">{account ? money(account.balance) : money(0)}</p><p className="mt-1 text-xs text-slate-500">₹1 = 1 credit. Usage precision is preserved to four decimal places.</p><button disabled title="Available after payment gateway verification is configured" className="mt-5 inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white opacity-50"><CreditCard className="h-4 w-4" />Recharge unavailable</button><p className="mt-2 text-xs text-slate-500">Recharge will be enabled after a verified payment gateway is connected.</p></article><article className="rounded-2xl border border-slate-200 bg-white p-6"><p className="text-sm font-medium text-slate-500">Ledger entries</p><p className="mt-3 text-3xl font-bold">{entries?.length ?? 0}</p><p className="mt-1 text-xs text-slate-500">Most recent 50 transactions</p></article></div><div className="mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-white"><div className="border-b border-slate-100 px-4 py-4 font-semibold">Credit activity</div>{!entries?.length ? <p className="px-4 py-12 text-center text-sm text-slate-500">No credit transactions recorded yet.</p> : <div className="overflow-x-auto"><table className="w-full min-w-[620px] text-left text-sm"><thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr><th className="px-4 py-3">Date</th><th className="px-4 py-3">Type</th><th className="px-4 py-3">Reference</th><th className="px-4 py-3">Amount</th><th className="px-4 py-3">Balance after</th></tr></thead><tbody className="divide-y divide-slate-100">{(entries as LedgerEntry[]).map((entry) => <tr key={entry.id}><td className="px-4 py-3 text-xs text-slate-500">{new Date(entry.created_at).toLocaleString()}</td><td className="px-4 py-3 font-medium capitalize">{entry.kind}</td><td className="px-4 py-3 text-xs text-slate-500">{entry.reference || entry.reason || "—"}</td><td className={`px-4 py-3 font-semibold ${Number(entry.amount) < 0 ? "text-slate-800" : "text-emerald-700"}`}>{money(entry.amount)}</td><td className="px-4 py-3 font-mono text-xs">{money(entry.balance_after)}</td></tr>)}</tbody></table></div>}</div></section></main>;
+}

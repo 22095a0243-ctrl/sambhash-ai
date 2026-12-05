@@ -131,13 +131,13 @@ export default function Navbar() {
                 <span>System 99.98% Online</span>
               </div>
               <Link
-                href="/login"
+                href="/auth/signin"
                 className="px-3 py-2 text-xs sm:text-sm font-medium text-slate-700 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-slate-400"
               >
                 Log In
               </Link>
               <Link
-                href="/signup"
+                href="/auth/signup"
                 className="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-2 text-xs sm:text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg shadow-sm shadow-indigo-600/20 hover:shadow-md hover:shadow-indigo-600/30 transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 whitespace-nowrap"
               >
                 <span>Get Started Free</span>
@@ -148,7 +148,7 @@ export default function Navbar() {
             {/* Mobile Menu Button */}
             <div className="flex lg:hidden items-center gap-1.5">
               <Link
-                href="/signup"
+                href="/auth/signup"
                 className="sm:hidden inline-flex items-center px-2.5 py-1.5 text-[11px] font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg shadow-xs"
               >
                 Start Free
@@ -205,14 +205,14 @@ export default function Navbar() {
                 </div>
                 <div className="grid grid-cols-2 gap-2 pt-1">
                   <Link
-                    href="/login"
+                    href="/auth/signin"
                     onClick={() => setIsMobileMenuOpen(false)}
                     className="w-full text-center py-2.5 text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-100 rounded-xl border border-slate-200"
                   >
                     Log In
                   </Link>
                   <Link
-                    href="/signup"
+                    href="/auth/signup"
                     onClick={() => setIsMobileMenuOpen(false)}
                     className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 text-xs sm:text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-sm"
                   >

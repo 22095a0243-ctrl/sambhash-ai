@@ -16,8 +16,18 @@ import {
   Copy,
   Check,
 } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 
 type IndustryKey = "realestate" | "edtech" | "bfsi" | "ecommerce";
+type IndustryPreset = {
+  name: string;
+  icon: LucideIcon;
+  defaultCompany: string;
+  openingLine: string;
+  objectionExample: string;
+  aiHandling: string;
+  systemPrompt: string;
+};
 
 export default function AgentPlayground() {
   const [selectedIndustry, setSelectedIndustry] = useState<IndustryKey>("realestate");
@@ -25,7 +35,7 @@ export default function AgentPlayground() {
   const [companyName, setCompanyName] = useState("Prestige Palm");
   const [copied, setCopied] = useState(false);
 
-  const presets: Record<IndustryKey, any> = {
+  const presets: Record<IndustryKey, IndustryPreset> = {
     realestate: {
       name: "Real Estate Buyer Qualification",
       icon: Building,

@@ -95,6 +95,8 @@ export default function LiveCallModal({ isOpen, onClose }: LiveCallModalProps) {
   // When call connects, speak first line
   useEffect(() => {
     if (isOpen) {
+      // Reset the demo session when reopening the same mounted modal instance.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setCallState("ringing");
       setCallDuration(0);
       setSelectedResponseIndex(null);
@@ -124,7 +126,7 @@ export default function LiveCallModal({ isOpen, onClose }: LiveCallModalProps) {
 
   // Call timer
   useEffect(() => {
-    let interval: any;
+    let interval: ReturnType<typeof setInterval> | undefined;
     if (callState === "connected") {
       interval = setInterval(() => {
         setCallDuration((prev) => prev + 1);
@@ -329,7 +331,7 @@ export default function LiveCallModal({ isOpen, onClose }: LiveCallModalProps) {
                         : "bg-slate-800/90 border-slate-700 hover:border-indigo-500 hover:bg-slate-800 text-slate-200"
                     }`}
                   >
-                    <span className="line-clamp-2 pr-2">"{opt.text}"</span>
+                    <span className="line-clamp-2 pr-2">&quot;{opt.text}&quot;</span>
                     <ChevronRight className="w-4 h-4 text-indigo-400 flex-shrink-0 group-hover:translate-x-0.5 transition-transform" />
                   </button>
                 ))}

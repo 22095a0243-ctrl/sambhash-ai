@@ -1,0 +1,623 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  schemas  = ["sambhash"]
+}
+
+enum WorkspaceRole {
+  OWNER
+  ADMIN
+  MEMBER
+
+  @@schema("sambhash")
+}
+
+enum PlatformRole {
+  USER
+  SUPPORT
+  ADMIN
+  SUPERADMIN
+
+  @@schema("sambhash")
+}
+
+enum LeadStatus {
+  NEW
+  CONTACTED
+  INTERESTED
+  CALL_BACK
+  BOOKED
+  WON
+  LOST
+  DO_NOT_CALL
+
+  @@schema("sambhash")
+}
+
+enum LeadActivityType {
+  CREATED
+  IMPORTED
+  STATUS_CHANGED
+  NOTE_ADDED
+  PROFILE_UPDATED
+
+  @@schema("sambhash")
+}
+
+enum LeadIntent {
+  HOT
+  WARM
+  COLD
+
+  @@schema("sambhash")
+}
+
+enum AgentStatus {
+  DRAFT
+  ACTIVE
+  PAUSED
+  ARCHIVED
+
+  @@schema("sambhash")
+}
+
+enum CampaignStatus {
+  DRAFT
+  SCHEDULED
+  RUNNING
+  PAUSED
+  COMPLETED
+  CANCELLED
+
+  @@schema("sambhash")
+}
+
+enum CallStatus {
+  QUEUED
+  RINGING
+  IN_PROGRESS
+  COMPLETED
+  NO_ANSWER
+  BUSY
+  FAILED
+  CANCELLED
+
+  @@schema("sambhash")
+}
+
+enum ConsentStatus {
+  UNKNOWN
+  CONSENTED
+  REVOKED
+
+  @@schema("sambhash")
+}
+
+enum LedgerKind {
+  TOP_UP
+  CALL_USAGE
+  REFUND
+  ADJUSTMENT
+
+  @@schema("sambhash")
+}
+
+enum PaymentStatus {
+  CREATED
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+
+  @@schema("sambhash")
+}
+
+model Workspace {
+  id                   String   @id @default(cuid())
+  name                 String
+  slug                 String   @unique
+  ownerId              String   @unique
+  creditBalance        Decimal  @default(0) @db.Decimal(12, 4)
+  leadIntakeSecretHash String?  @db.Text
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  owner          User           @relation("WorkspaceOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  users          User[]         @relation("WorkspaceUsers")
+  leads          Lead[]
+  leadLists      LeadList[]
+  agents         Agent[]
+  campaigns      Campaign[]
+  callAttempts   CallAttempt[]
+  conversations  Conversation[]
+  actionLogs     ActionLog[]
+  creditLedger   CreditLedger[]
+  paymentOrders  PaymentOrder[]
+  leadActivities LeadActivity[]
+  adminControl   AdminWorkspaceControl?
+
+  @@schema("sambhash")
+}
+
+model User {
+  id            String        @id @default(cuid())
+  name          String?
+  email         String?       @unique
+  emailVerified DateTime?
+  image         String?
+  passwordHash  String?
+  workspaceId   String?
+  role          WorkspaceRole @default(MEMBER)
+  platformRole  PlatformRole  @default(USER)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  workspace      Workspace? @relation("WorkspaceUsers", fields: [workspaceId], references: [id], onDelete: SetNull)
+  ownedWorkspace Workspace? @relation("WorkspaceOwner")
+  accounts       Account[]
+  sessions       Session[]
+  adminSessions  AdminSession[]
+  adminInvites   AdminInvite[] @relation("AdminInviteIssuer")
+  adminResets    AdminPasswordReset[]
+  adminMfa       AdminMfaCredential?
+  adminEmailOtps AdminEmailOtp[]
+  adminControl   AdminUserControl?
+  adminAuditLogs AdminAuditLog[] @relation("AdminAuditActor")
+  controlledUsers AdminUserControl[] @relation("AdminUserControlActor")
+
+  @@index([workspaceId])
+
+  @@schema("sambhash")
+}
+
+model Account {
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([provider, providerAccountId])
+  @@index([userId])
+
+  @@schema("sambhash")
+}
+
+model Session {
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([sessionToken])
+  @@index([userId])
+
+  @@schema("sambhash")
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@id([identifier, token])
+
+  @@schema("sambhash")
+}
+
+model Lead {
+  id             String        @id @default(cuid())
+  workspaceId    String
+  name           String
+  phone          String
+  email          String?
+  company        String?
+  source         String?
+  status         LeadStatus    @default(NEW)
+  intent         LeadIntent    @default(WARM)
+  consentStatus  ConsentStatus @default(UNKNOWN)
+  consentedAt    DateTime?
+  whatsappOptIn  Boolean       @default(false)
+  doNotCall      Boolean       @default(false)
+  callingHoursTz String        @default("Asia/Kolkata")
+  notes          String?       @db.Text
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  workspace      Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  listMembership LeadListItem[]
+  campaigns      CampaignLead[]
+  callAttempts   CallAttempt[]
+  conversations  Conversation[]
+  activities     LeadActivity[]
+
+  @@unique([workspaceId, phone])
+  @@index([workspaceId, status, createdAt])
+
+  @@schema("sambhash")
+}
+
+model LeadActivity {
+  id          String           @id @default(cuid())
+  workspaceId String
+  leadId      String
+  type        LeadActivityType
+  summary     String           @db.Text
+  metadata    Json             @default("{}")
+  createdAt   DateTime         @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  lead      Lead      @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, createdAt])
+  @@index([leadId, createdAt])
+
+  @@schema("sambhash")
+}
+
+model LeadList {
+  id          String   @id @default(cuid())
+  workspaceId String
+  name        String
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  workspace Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  leads     LeadListItem[]
+  campaigns Campaign[]
+
+  @@unique([workspaceId, name])
+  @@index([workspaceId, createdAt])
+
+  @@schema("sambhash")
+}
+
+model LeadListItem {
+  leadId     String
+  leadListId String
+  addedAt    DateTime @default(now())
+
+  lead     Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  leadList LeadList @relation(fields: [leadListId], references: [id], onDelete: Cascade)
+
+  @@id([leadId, leadListId])
+  @@index([leadListId])
+
+  @@schema("sambhash")
+}
+
+model Agent {
+  id           String      @id @default(cuid())
+  workspaceId  String
+  name         String
+  description  String?
+  voiceId      String?
+  language     String      @default("hi-IN")
+  systemPrompt String      @db.Text
+  firstMessage String?     @db.Text
+  transferRule String?     @db.Text
+  status       AgentStatus @default(DRAFT)
+  settings     Json        @default("{}")
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  workspace     Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  campaigns     Campaign[]
+  callAttempts  CallAttempt[]
+  conversations Conversation[]
+
+  @@unique([workspaceId, name])
+  @@index([workspaceId, status])
+
+  @@schema("sambhash")
+}
+
+model Campaign {
+  id              String         @id @default(cuid())
+  workspaceId     String
+  agentId         String
+  leadListId      String?
+  name            String
+  objective       String?        @db.Text
+  status          CampaignStatus @default(DRAFT)
+  language        String         @default("hi-IN")
+  callingStart    String         @default("09:00")
+  callingEnd      String         @default("18:00")
+  callingTimezone String         @default("Asia/Kolkata")
+  callingDays     Int[]          @default([1, 2, 3, 4, 5])
+  concurrency     Int            @default(1)
+  autoRetry       Boolean        @default(true)
+  maxAttempts     Int            @default(3)
+  runnerLockToken String?
+  runnerLockUntil DateTime?
+  scheduledAt     DateTime?
+  startedAt       DateTime?
+  completedAt     DateTime?
+  settings        Json           @default("{}")
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  workspace     Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  agent         Agent          @relation(fields: [agentId], references: [id], onDelete: Restrict)
+  leadList      LeadList?      @relation(fields: [leadListId], references: [id], onDelete: SetNull)
+  leads         CampaignLead[]
+  callAttempts  CallAttempt[]
+  conversations Conversation[]
+
+  @@index([workspaceId, status, scheduledAt])
+
+  @@schema("sambhash")
+}
+
+model CampaignLead {
+  campaignId String
+  leadId     String
+  addedAt    DateTime @default(now())
+
+  campaign Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  lead     Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@id([campaignId, leadId])
+  @@index([leadId])
+
+  @@schema("sambhash")
+}
+
+model CallAttempt {
+  id              String     @id @default(cuid())
+  workspaceId     String
+  campaignId      String
+  leadId          String
+  agentId         String
+  conversationId  String?
+  attemptNumber   Int        @default(1)
+  status          CallStatus @default(QUEUED)
+  provider        String?
+  providerCallId  String?
+  startedAt       DateTime?
+  endedAt         DateTime?
+  durationSeconds Int        @default(0)
+  outcome         String?
+  recordingUrl    String?
+  transcript      String?    @db.Text
+  costCredits     Decimal    @default(0) @db.Decimal(12, 4)
+  idempotencyKey  String     @unique
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  workspace    Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  campaign     Campaign       @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  lead         Lead           @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  agent        Agent          @relation(fields: [agentId], references: [id], onDelete: Restrict)
+  conversation Conversation?  @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+  creditLedger CreditLedger[]
+
+  @@unique([campaignId, leadId, attemptNumber])
+  @@index([workspaceId, status, createdAt])
+  @@index([provider, providerCallId])
+
+  @@schema("sambhash")
+}
+
+model Conversation {
+  id          String   @id @default(cuid())
+  workspaceId String
+  leadId      String
+  agentId     String
+  campaignId  String?
+  summary     String?  @db.Text
+  metadata    Json     @default("{}")
+  startedAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  workspace    Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  lead         Lead          @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  agent        Agent         @relation(fields: [agentId], references: [id], onDelete: Restrict)
+  campaign     Campaign?     @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  callAttempts CallAttempt[]
+  actionLogs   ActionLog[]
+
+  @@index([workspaceId, startedAt])
+  @@index([leadId, startedAt])
+
+  @@schema("sambhash")
+}
+
+model ActionLog {
+  id             String   @id @default(cuid())
+  workspaceId    String
+  conversationId String?
+  action         String
+  input          Json     @default("{}")
+  result         Json     @default("{}")
+  succeeded      Boolean  @default(true)
+  idempotencyKey String?  @unique
+  createdAt      DateTime @default(now())
+
+  workspace    Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  conversation Conversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, createdAt])
+  @@index([conversationId, createdAt])
+
+  @@schema("sambhash")
+}
+
+model CreditLedger {
+  id             String     @id @default(cuid())
+  workspaceId    String
+  kind           LedgerKind
+  amount         Decimal    @db.Decimal(12, 4)
+  balanceAfter   Decimal    @db.Decimal(12, 4)
+  description    String
+  callAttemptId  String?
+  paymentOrderId String?    @unique
+  idempotencyKey String     @unique
+  metadata       Json       @default("{}")
+  createdAt      DateTime   @default(now())
+
+  workspace    Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  callAttempt  CallAttempt?  @relation(fields: [callAttemptId], references: [id], onDelete: SetNull)
+  paymentOrder PaymentOrder? @relation(fields: [paymentOrderId], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, createdAt])
+
+  @@schema("sambhash")
+}
+
+model PaymentOrder {
+  id                String        @id @default(cuid())
+  workspaceId       String
+  provider          String        @default("razorpay")
+  providerOrderId   String?       @unique
+  providerPaymentId String?       @unique
+  amountPaise       Int
+  credits           Decimal       @db.Decimal(12, 4)
+  currency          String        @default("INR")
+  status            PaymentStatus @default(CREATED)
+  verifiedAt        DateTime?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  workspace   Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  creditEntry CreditLedger?
+
+  @@index([workspaceId, status, createdAt])
+
+  @@schema("sambhash")
+}
+
+model AdminSession {
+  id         String    @id @default(cuid())
+  userId     String
+  tokenHash  String    @unique
+  createdAt  DateTime  @default(now())
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  ip         String?
+  userAgent  String?   @db.Text
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@schema("sambhash")
+}
+
+model AdminInvite {
+  id          String       @id @default(cuid())
+  email       String
+  role        PlatformRole
+  tokenHash   String       @unique
+  invitedById String
+  createdAt   DateTime     @default(now())
+  expiresAt   DateTime
+  usedAt      DateTime?
+  invitedBy   User         @relation("AdminInviteIssuer", fields: [invitedById], references: [id], onDelete: Restrict)
+
+  @@index([email, expiresAt])
+  @@schema("sambhash")
+}
+
+model AdminPasswordReset {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  createdAt DateTime  @default(now())
+  expiresAt DateTime
+  usedAt    DateTime?
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@schema("sambhash")
+}
+
+model AdminMfaCredential {
+  id                String    @id @default(cuid())
+  userId            String    @unique
+  secretEncrypted   String    @db.Text
+  backupCodeHashes  String[]  @default([])
+  lastTotpStep      BigInt?
+  enabledAt         DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@schema("sambhash")
+}
+
+model AdminEmailOtp {
+  id        String    @id @default(cuid())
+  userId    String
+  codeHash  String
+  createdAt DateTime  @default(now())
+  expiresAt DateTime
+  usedAt    DateTime?
+  attempts  Int       @default(0)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@schema("sambhash")
+}
+
+model AdminLoginBucket {
+  keyHash        String   @id
+  failedCount    Int      @default(0)
+  windowStartedAt DateTime @default(now())
+  lockedUntil    DateTime?
+  updatedAt      DateTime @updatedAt
+
+  @@schema("sambhash")
+}
+
+model AdminUserControl {
+  userId                String    @id
+  isDisabled            Boolean   @default(false)
+  forcePasswordResetAt  DateTime?
+  updatedAt             DateTime  @updatedAt
+  updatedById           String?
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  updatedBy             User?     @relation("AdminUserControlActor", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@index([isDisabled, updatedAt])
+  @@schema("sambhash")
+}
+
+model AdminWorkspaceControl {
+  workspaceId String    @id
+  suspendedAt DateTime?
+  reason      String?   @db.Text
+  updatedAt   DateTime  @updatedAt
+  updatedById String?
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@schema("sambhash")
+}
+
+model AdminAuditLog {
+  id         String   @id @default(cuid())
+  adminId    String?
+  action     String
+  targetType String
+  targetId   String?
+  metadata   Json     @default("{}")
+  ip         String?
+  userAgent  String?  @db.Text
+  createdAt  DateTime @default(now())
+  admin      User?    @relation("AdminAuditActor", fields: [adminId], references: [id], onDelete: SetNull)
+
+  @@index([adminId, createdAt])
+  @@index([action, createdAt])
+  @@index([targetType, targetId, createdAt])
+  @@schema("sambhash")
+}

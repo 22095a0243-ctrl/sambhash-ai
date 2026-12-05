@@ -360,8 +360,8 @@ export default function ProductPreview() {
                     <span className="text-emerald-700 font-mono text-[11px]">02:18 • Completed</span>
                   </div>
                   <div className="text-xs text-slate-700 bg-white p-3 rounded-xl border border-slate-200 space-y-1.5">
-                    <div><strong className="text-indigo-600">Maya (AI):</strong> "Hello Vikram, I am calling from Sambhash Realty regarding your inquiry for the Whitefield 3BHK project."</div>
-                    <div><strong className="text-slate-900">Lead:</strong> "Yes, what is the starting price and when is possession expected?"</div>
+                    <div><strong className="text-indigo-600">Maya (AI):</strong> &quot;Hello Vikram, I am calling from Sambhash Realty regarding your inquiry for the Whitefield 3BHK project.&quot;</div>
+                    <div><strong className="text-slate-900">Lead:</strong> &quot;Yes, what is the starting price and when is possession expected?&quot;</div>
                   </div>
                 </div>
               </div>

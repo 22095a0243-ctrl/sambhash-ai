@@ -15,8 +15,10 @@ import {
   Sparkles,
 } from "lucide-react";
 
+type ScenarioKey = "afterhours" | "overflow" | "transfer";
+
 export default function InboundReceptionist() {
-  const [activeScenario, setActiveScenario] = useState<"afterhours" | "overflow" | "transfer">("afterhours");
+  const [activeScenario, setActiveScenario] = useState<ScenarioKey>("afterhours");
 
   const scenarios = {
     afterhours: {
@@ -73,7 +75,7 @@ export default function InboundReceptionist() {
             ].map((tab) => (
               <button
                 key={tab.id}
-                onClick={() => setActiveScenario(tab.id as any)}
+                onClick={() => setActiveScenario(tab.id as ScenarioKey)}
                 className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl text-xs sm:text-sm font-bold transition-all ${
                   activeScenario === tab.id
                     ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/20"

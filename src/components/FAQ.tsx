@@ -104,7 +104,7 @@ export default function FAQ() {
                     {faq.hasCta && (
                       <div className="mt-3">
                         <Link
-                          href="/signup"
+                          href="/auth/signup"
                           className="inline-flex items-center gap-1.5 text-sm font-semibold text-indigo-600 hover:text-indigo-700"
                         >
                           <span>Go to Sign Up Page</span>

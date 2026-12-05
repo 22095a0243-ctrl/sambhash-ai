@@ -75,7 +75,7 @@ export default function CallIntelligenceScrubber() {
 
   // Auto-play timer simulator
   useEffect(() => {
-    let interval: any;
+    let interval: ReturnType<typeof setInterval> | undefined;
     if (isPlaying) {
       interval = setInterval(() => {
         setCurrentTime((prev) => {
